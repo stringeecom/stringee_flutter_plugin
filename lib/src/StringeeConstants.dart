@@ -704,7 +704,7 @@ extension AudioTypeX on AudioType {
 class GUIDGen {
   /// Generates a random UUID version 4 string.
   static String generate() {
-    Random random = new Random(new DateTime.now().millisecond);
+    final Random random = Random.secure();
 
     final String hexDigits = "0123456789abcdef";
     final List<String?> uuid =

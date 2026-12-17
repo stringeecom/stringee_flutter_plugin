@@ -84,7 +84,7 @@ public class VideoTrackManager implements Listener {
                 bodyMap.put("roomId", videoTrack.getRoomId());
                 bodyMap.put("track", Utils.convertVideoTrackToMap(getThis()));
                 map.put("body", bodyMap);
-                StringeeFlutterPlugin.eventSink.success(map);
+                clientWrapper.sendEvent(map);
             }
         });
     }

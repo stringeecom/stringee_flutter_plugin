@@ -52,6 +52,10 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
     private final ChatRequestManager chatRequestManager;
     private final VideoConferenceManager videoConferenceManager;
     private final String uuid;
+    private final StringeeFlutterPlugin plugin;
+    private final Map<String, CallWrapper> calls = new HashMap<>();
+    private final Map<String, Call2Wrapper> call2s = new HashMap<>();
+    private boolean released;
 
     private static final String TAG = "StringeeSDK";
 
@@ -61,9 +65,14 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
      * @param context application context used by the Stringee SDK
      * @param uuid identifier supplied by the Dart client
      * @param baseAPIUrl optional private API endpoint; may be {@code null}
+     * @param plugin plugin instance of the Flutter engine that created the client
      */
-    public ClientWrapper(final Context context, final String uuid, final String baseAPIUrl) {
+    public ClientWrapper(
+            final Context context, final String uuid, final String baseAPIUrl,
+            final StringeeFlutterPlugin plugin
+    ) {
         this.uuid = uuid;
+        this.plugin = plugin;
         conversationManager = new ConversationManager(this);
         messageManager = new MessageManager(this);
         chatRequestManager = new ChatRequestManager(this);
@@ -92,9 +101,69 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
         return uuid;
     }
 
-    /** Returns the first-generation call wrapper for {@code callId}, or {@code null}. */
+    /** Sends {@code event} to the Flutter engine that created this client. */
+    void sendEvent(final Map<String, Object> event) {
+        plugin.sendEvent(event);
+    }
+
+    /**
+     * Disconnects this client because its Flutter engine is gone.
+     *
+     * <p>A call that was made or answered keeps its audio: the client then disconnects when that
+     * call ends.</p>
+     */
+    void release() {
+        released = true;
+        disconnectIfReleased();
+    }
+
+    /** Completes a pending {@link #release()} once no made or answered call is left. */
+    void onCallFinished() {
+        disconnectIfReleased();
+    }
+
+    private void disconnectIfReleased() {
+        if (!released) {
+            return;
+        }
+        for (CallWrapper call : calls.values()) {
+            if (call.isEngaged()) {
+                return;
+            }
+        }
+        for (Call2Wrapper call : call2s.values()) {
+            if (call.isEngaged()) {
+                return;
+            }
+        }
+        released = false;
+        Log.d(TAG, "release: disconnect client " + uuid);
+        client.disconnect();
+    }
+
+    /** Stores a first-generation call of this client. */
+    void putCall(final String callId, final CallWrapper call) {
+        calls.put(callId, call);
+    }
+
+    /** Forgets a first-generation call of this client. */
+    void removeCall(final String callId) {
+        calls.remove(callId);
+    }
+
+    /** Stores a Call2 instance of this client. */
+    void putCall2(final String callId, final Call2Wrapper call) {
+        call2s.put(callId, call);
+    }
+
+    /** Forgets a Call2 instance of this client. */
+    void removeCall2(final String callId) {
+        call2s.remove(callId);
+    }
+
+    /** Returns this client's first-generation call wrapper for {@code callId}, or {@code null}. */
     public CallWrapper callWrapper(final String callId) {
-        return StringeeManager.getInstance().getCallsMap().get(callId);
+        return calls.get(callId);
     }
 
     /**
@@ -132,13 +201,13 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
             }
         }
         CallWrapper callWrapper = new CallWrapper(this, call, result);
-        StringeeManager.getInstance().getCallsMap().put(call.getCallId(), callWrapper);
+        putCall(call.getCallId(), callWrapper);
         return callWrapper;
     }
 
-    /** Returns the Call2 wrapper for {@code callId}, or {@code null}. */
+    /** Returns this client's Call2 wrapper for {@code callId}, or {@code null}. */
     public Call2Wrapper call2Wrapper(final String callId) {
-        return StringeeManager.getInstance().getCall2sMap().get(callId);
+        return call2s.get(callId);
     }
 
     /**
@@ -166,7 +235,7 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
         }
 
         Call2Wrapper call2Wrapper = new Call2Wrapper(this, call, result);
-        StringeeManager.getInstance().getCall2sMap().put(call.getCallId(), call2Wrapper);
+        putCall2(call.getCallId(), call2Wrapper);
         return call2Wrapper;
     }
 
@@ -203,7 +272,7 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
             bodyMap.put("projectId", String.valueOf(stringeeClient.getProjectId()));
             bodyMap.put("isReconnecting", b);
             map.put("body", bodyMap);
-            StringeeFlutterPlugin.eventSink.success(map);
+            sendEvent(map);
         });
     }
 
@@ -220,7 +289,7 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
             bodyMap.put("projectId", String.valueOf(stringeeClient.getProjectId()));
             bodyMap.put("isReconnecting", b);
             map.put("body", bodyMap);
-            StringeeFlutterPlugin.eventSink.success(map);
+            sendEvent(map);
         });
     }
 
@@ -228,10 +297,7 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
     public void onIncomingCall(final StringeeCall stringeeCall) {
         Utils.post(() -> {
             Log.d(TAG, "onIncomingCall: " + stringeeCall.getCallId());
-            StringeeManager.getInstance().getCallsMap().put(
-                    stringeeCall.getCallId(), new CallWrapper(
-                            ClientWrapper.this, stringeeCall)
-            );
+            putCall(stringeeCall.getCallId(), new CallWrapper(ClientWrapper.this, stringeeCall));
             Map<String, Object> map = new HashMap<>();
             map.put("nativeEventType", StringeeEventType.CLIENT_EVENT.getValue());
             map.put("event", "incomingCall");
@@ -256,7 +322,7 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
             callInfoMap.put("isVideoCall", stringeeCall.isVideoCall());
             callInfoMap.put("customDataFromYourServer", stringeeCall.getCustomDataFromYourServer());
             map.put("body", callInfoMap);
-            StringeeFlutterPlugin.eventSink.success(map);
+            sendEvent(map);
         });
     }
 
@@ -264,7 +330,7 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
     public void onIncomingCall2(final StringeeCall2 stringeeCall2) {
         Utils.post(() -> {
             Log.d(TAG, "onIncomingCall2: " + stringeeCall2.getCallId());
-            StringeeManager.getInstance().getCall2sMap().put(
+            putCall2(
                     stringeeCall2.getCallId(), new Call2Wrapper(ClientWrapper.this, stringeeCall2));
             Map<String, Object> map = new HashMap<>();
             map.put("nativeEventType", StringeeEventType.CLIENT_EVENT.getValue());
@@ -286,7 +352,7 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
             callInfoMap.put(
                     "customDataFromYourServer", stringeeCall2.getCustomDataFromYourServer());
             map.put("body", callInfoMap);
-            StringeeFlutterPlugin.eventSink.success(map);
+            sendEvent(map);
         });
     }
 
@@ -307,7 +373,7 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
             bodyMap.put("code", stringeeError.getCode());
             bodyMap.put("message", stringeeError.getMessage());
             map.put("body", bodyMap);
-            StringeeFlutterPlugin.eventSink.success(map);
+            sendEvent(map);
         });
     }
 
@@ -322,7 +388,7 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
             Map<String, Object> bodyMap = new HashMap<>();
             bodyMap.put("userId", stringeeClient.getUserId());
             map.put("body", bodyMap);
-            StringeeFlutterPlugin.eventSink.success(map);
+            sendEvent(map);
         });
     }
 
@@ -339,7 +405,7 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
                 bodyMap.put("fromUserId", from);
                 bodyMap.put("message", Utils.convertJsonToMap(jsonObject));
                 map.put("body", bodyMap);
-                StringeeFlutterPlugin.eventSink.success(map);
+                sendEvent(map);
             } catch (JSONException e) {
                 Utils.reportException(ClientWrapper.class, e);
             }
@@ -377,7 +443,7 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
             objects.add(objectMap);
             bodyMap.put("objects", objects);
             map.put("body", bodyMap);
-            StringeeFlutterPlugin.eventSink.success(map);
+            sendEvent(map);
         });
     }
 
@@ -393,7 +459,7 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
             map.put("event", "didReceiveChatRequest");
             map.put("uuid", uuid);
             map.put("body", Utils.convertChatRequestToMap(chatRequest));
-            StringeeFlutterPlugin.eventSink.success(map);
+            sendEvent(map);
         });
     }
 
@@ -409,7 +475,7 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
             map.put("event", "didReceiveTransferChatRequest");
             map.put("uuid", uuid);
             map.put("body", Utils.convertChatRequestToMap(chatRequest));
-            StringeeFlutterPlugin.eventSink.success(map);
+            sendEvent(map);
         });
     }
 
@@ -430,7 +496,7 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
             map.put("event", "timeoutAnswerChat");
             map.put("uuid", uuid);
             map.put("body", Utils.convertChatRequestToMap(chatRequest));
-            StringeeFlutterPlugin.eventSink.success(map);
+            sendEvent(map);
         });
     }
 
@@ -448,7 +514,7 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
             bodyMap.put("customerId", user.getUserId());
             bodyMap.put("customerName", user.getName());
             map.put("body", bodyMap);
-            StringeeFlutterPlugin.eventSink.success(map);
+            sendEvent(map);
         });
     }
 
@@ -467,7 +533,7 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
             bodyMap.put("convId", conversation.getId());
             bodyMap.put("endedby", user.getUserId());
             map.put("body", bodyMap);
-            StringeeFlutterPlugin.eventSink.success(map);
+            sendEvent(map);
         });
     }
 
@@ -490,7 +556,7 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
                 }
             }
             map.put("body", bodyMap);
-            StringeeFlutterPlugin.eventSink.success(map);
+            sendEvent(map);
         });
     }
 
@@ -513,7 +579,7 @@ public class ClientWrapper implements StringeeConnectionListener, ChangeEventLis
                 }
             }
             map.put("body", bodyMap);
-            StringeeFlutterPlugin.eventSink.success(map);
+            sendEvent(map);
         });
     }
 

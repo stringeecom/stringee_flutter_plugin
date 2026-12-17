@@ -54,6 +54,17 @@ void main() {
     await nativeEvents.close();
   });
 
+  test('clients created at the same moment have different identifiers', () {
+    final uuids = List.generate(1000, (_) => GUIDGen.generate());
+
+    expect(uuids.toSet(), hasLength(uuids.length));
+    expect(
+      uuids,
+      everyElement(matches(RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'))),
+    );
+  });
+
   test('client forwards commands and validates invalid arguments', () async {
     final client = StringeeClient();
     await Future<void>.delayed(Duration.zero);

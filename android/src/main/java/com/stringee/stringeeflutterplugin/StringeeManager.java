@@ -4,14 +4,15 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Process-wide registry for client, call, track, renderer, and screen-capture bridge objects.
+ * Process-wide registry for client, track, renderer, and screen-capture bridge objects.
+ *
+ * <p>Calls belong to their {@link ClientWrapper}, because clients of the same user receive the
+ * same call ID.</p>
  */
 public class StringeeManager {
 
     private static StringeeManager instance;
     private final Map<String, ClientWrapper> clientMap = new HashMap<>();
-    private final Map<String, CallWrapper> callsMap = new HashMap<>();
-    private final Map<String, Call2Wrapper> call2sMap = new HashMap<>();
     private final Map<String, Map<String, Object>> localViewOption = new HashMap<>();
     private final Map<String, Map<String, Object>> remoteViewOption = new HashMap<>();
     private final Map<String, VideoTrackManager> tracksMap = new HashMap<>();
@@ -32,14 +33,33 @@ public class StringeeManager {
         return clientMap;
     }
 
-    /** Returns first-generation calls keyed by call ID. */
-    public Map<String, CallWrapper> getCallsMap() {
-        return callsMap;
+    /**
+     * Finds a first-generation call when only its call ID is known, as for a video platform view.
+     *
+     * <p>Several clients of one user can hold the same call. The one being answered or made wins
+     * over the ones that only received it.</p>
+     */
+    public CallWrapper findCall(String callId) {
+        CallWrapper found = null;
+        for (ClientWrapper clientWrapper : clientMap.values()) {
+            CallWrapper call = clientWrapper.callWrapper(callId);
+            if (call != null && (found == null || call.isEngaged())) {
+                found = call;
+            }
+        }
+        return found;
     }
 
-    /** Returns Call2 instances keyed by call ID. */
-    public Map<String, Call2Wrapper> getCall2sMap() {
-        return call2sMap;
+    /** Finds a Call2 instance by call ID with the same preference as {@link #findCall}. */
+    public Call2Wrapper findCall2(String callId) {
+        Call2Wrapper found = null;
+        for (ClientWrapper clientWrapper : clientMap.values()) {
+            Call2Wrapper call = clientWrapper.call2Wrapper(callId);
+            if (call != null && (found == null || call.isEngaged())) {
+                found = call;
+            }
+        }
+        return found;
     }
 
     /** Returns pending local-renderer options keyed by call ID. */
