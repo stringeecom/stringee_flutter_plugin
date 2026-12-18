@@ -104,8 +104,8 @@ public class StringeeVideoView implements PlatformView {
                         return;
                     }
 
-                    CallWrapper call = StringeeManager.getInstance().getCallsMap().get(callId);
-                    Call2Wrapper call2 = StringeeManager.getInstance().getCall2sMap().get(callId);
+                    CallWrapper call = StringeeManager.getInstance().findCall(callId);
+                    Call2Wrapper call2 = StringeeManager.getInstance().findCall2(callId);
 
                     if (call == null && call2 == null) {
                         return;

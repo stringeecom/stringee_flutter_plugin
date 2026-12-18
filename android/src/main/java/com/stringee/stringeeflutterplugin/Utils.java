@@ -120,8 +120,10 @@ public class Utils {
         Log.e("Stringee exception", clazz.getName(), exception);
     }
 
-    /** Validates and resolves a first-generation call, reporting failures to Flutter. */
-    public static boolean isCallWrapperAvailable(String methodName, String callId, Result result) {
+    /** Validates and resolves a first-generation call of the client, reporting failures to Flutter. */
+    public static boolean isCallWrapperAvailable(
+            ClientWrapper clientWrapper, String methodName, String callId, Result result
+    ) {
         if (isEmpty(callId)) {
             Log.d(TAG, methodName + ": false - -2 - callId is invalid");
             Map<String, Object> map = new HashMap<>();
@@ -132,7 +134,7 @@ public class Utils {
             return false;
         }
 
-        CallWrapper call = StringeeManager.getInstance().getCallsMap().get(callId);
+        CallWrapper call = clientWrapper.callWrapper(callId);
         if (call == null) {
             Log.d(TAG, methodName + ": false - -3 - StringeeCall is not found");
             Map<String, Object> map = new HashMap<>();
@@ -146,8 +148,10 @@ public class Utils {
         return true;
     }
 
-    /** Validates and resolves a Call2 instance, reporting failures to Flutter. */
-    public static boolean isCall2WrapperAvailable(String methodName, String callId, Result result) {
+    /** Validates and resolves a Call2 instance of the client, reporting failures to Flutter. */
+    public static boolean isCall2WrapperAvailable(
+            ClientWrapper clientWrapper, String methodName, String callId, Result result
+    ) {
         if (isEmpty(callId)) {
             Log.d(TAG, methodName + ": false - -2 - callId is invalid");
             Map<String, Object> map = new HashMap<>();
@@ -158,7 +162,7 @@ public class Utils {
             return false;
         }
 
-        Call2Wrapper call = StringeeManager.getInstance().getCall2sMap().get(callId);
+        Call2Wrapper call = clientWrapper.call2Wrapper(callId);
         if (call == null) {
             Log.d(TAG, methodName + ": false - -3 - StringeeCall2 is not found");
             Map<String, Object> map = new HashMap<>();

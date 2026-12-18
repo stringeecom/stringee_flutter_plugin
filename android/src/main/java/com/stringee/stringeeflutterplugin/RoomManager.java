@@ -384,7 +384,7 @@ public class RoomManager implements StringeeRoomListener {
             bodyMap.put("roomId", stringeeRoom.getId());
             bodyMap.put("user", Utils.convertRoomUserToMap(remoteParticipant));
             map.put("body", bodyMap);
-            StringeeFlutterPlugin.eventSink.success(map);
+            clientWrapper.sendEvent(map);
         });
     }
 
@@ -403,7 +403,7 @@ public class RoomManager implements StringeeRoomListener {
             bodyMap.put("roomId", stringeeRoom.getId());
             bodyMap.put("user", Utils.convertRoomUserToMap(remoteParticipant));
             map.put("body", bodyMap);
-            StringeeFlutterPlugin.eventSink.success(map);
+            clientWrapper.sendEvent(map);
         });
     }
 
@@ -426,7 +426,7 @@ public class RoomManager implements StringeeRoomListener {
             bodyMap.put("roomId", stringeeRoom.getId());
             bodyMap.put("videoTrackInfo", Utils.convertVideoTrackInfoToMap(videoTrackManager));
             map.put("body", bodyMap);
-            StringeeFlutterPlugin.eventSink.success(map);
+            clientWrapper.sendEvent(map);
         });
     }
 
@@ -451,7 +451,7 @@ public class RoomManager implements StringeeRoomListener {
                             "videoTrackInfo", Utils.convertVideoTrackInfoToMap(videoTrackManager));
                 }
                 map.put("body", bodyMap);
-                StringeeFlutterPlugin.eventSink.success(map);
+                clientWrapper.sendEvent(map);
             }
         });
     }
@@ -476,7 +476,7 @@ public class RoomManager implements StringeeRoomListener {
                 bodyMap.put("msg", Utils.convertJsonToMap(jsonObject));
                 bodyMap.put("from", Utils.convertRoomUserToMap(remoteParticipant));
                 map.put("body", bodyMap);
-                StringeeFlutterPlugin.eventSink.success(map);
+                clientWrapper.sendEvent(map);
             } catch (JSONException e) {
                 Utils.reportException(RoomManager.class, e);
             }
@@ -501,7 +501,7 @@ public class RoomManager implements StringeeRoomListener {
 //                bodyMap.put("videoTrack", Utils.convertVideoTrackToMap(stringeeVideoTrack));
 //                bodyMap.put("from", Utils.convertRoomUserToMap(remoteParticipant));
 //                map.put("body", bodyMap);
-//                StringeeFlutterPlugin.eventSink.success(map);
+//                clientWrapper.sendEvent(map);
 //            }
 //        });
     }

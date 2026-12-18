@@ -39,6 +39,7 @@ public class CallWrapper implements StringeeCall.StringeeCallListener {
     private boolean hasRemoteStream;
     private boolean remoteStreamShowed;
     private final boolean isIncomingCall;
+    private boolean engaged;
 
     private static final String TAG = "StringeeSDK";
 
@@ -55,6 +56,11 @@ public class CallWrapper implements StringeeCall.StringeeCallListener {
         this.call = call;
         this.makeCallResult = result;
         this.isIncomingCall = false;
+    }
+
+    /** Returns whether this wrapper made or answered the call and the call has not ended. */
+    boolean isEngaged() {
+        return engaged;
     }
 
     /** Resets transient media state and registers the native call listener. */
@@ -81,6 +87,7 @@ public class CallWrapper implements StringeeCall.StringeeCallListener {
         }
 
         prepareCall();
+        engaged = true;
         call.makeCall(new StatusListener() {
             @Override
             public void onSuccess() {
@@ -154,6 +161,7 @@ public class CallWrapper implements StringeeCall.StringeeCallListener {
             return;
         }
 
+        engaged = true;
         call.answer(new StatusListener() {
             @Override
             public void onSuccess() {
@@ -183,7 +191,8 @@ public class CallWrapper implements StringeeCall.StringeeCallListener {
             public void onSuccess() {
             }
         });
-        StringeeManager.getInstance().getCallsMap().put(call.getCallId(), null);
+        engaged = false;
+        clientWrapper.removeCall(call.getCallId());
         Log.d(TAG, "hangup: success");
         Map<String, Object> map = new HashMap<>();
         map.put("status", true);
@@ -208,7 +217,8 @@ public class CallWrapper implements StringeeCall.StringeeCallListener {
             public void onSuccess() {
             }
         });
-        StringeeManager.getInstance().getCallsMap().put(call.getCallId(), null);
+        engaged = false;
+        clientWrapper.removeCall(call.getCallId());
         Log.d(TAG, "reject: success");
         Map<String, Object> map = new HashMap<>();
         map.put("status", true);
@@ -658,8 +668,7 @@ public class CallWrapper implements StringeeCall.StringeeCallListener {
             if (signalingState == SignalingState.CALLING ||
                     signalingState == SignalingState.RINGING) {
                 Log.d(TAG, "makeCall: success");
-                StringeeManager.getInstance().getCallsMap().put(
-                        stringeeCall.getCallId(), CallWrapper.this);
+                clientWrapper.putCall(stringeeCall.getCallId(), CallWrapper.this);
                 Map<String, Object> map = new HashMap<>();
                 map.put("status", true);
                 map.put("code", 0);
@@ -702,7 +711,7 @@ public class CallWrapper implements StringeeCall.StringeeCallListener {
                     bodyMap.put("callId", stringeeCall.getCallId());
                     bodyMap.put("code", signalingState.getValue());
                     map.put("body", bodyMap);
-                    StringeeFlutterPlugin.eventSink.success(map);
+                    clientWrapper.sendEvent(map);
                 }
             } else {
                 Log.d(TAG, "onSignalingStateChange: " + signalingState);
@@ -714,7 +723,12 @@ public class CallWrapper implements StringeeCall.StringeeCallListener {
                 bodyMap.put("callId", stringeeCall.getCallId());
                 bodyMap.put("code", signalingState.getValue());
                 map.put("body", bodyMap);
-                StringeeFlutterPlugin.eventSink.success(map);
+                clientWrapper.sendEvent(map);
+            }
+
+            if (signalingState == SignalingState.ENDED || signalingState == SignalingState.BUSY) {
+                engaged = false;
+                clientWrapper.onCallFinished();
             }
         });
     }
@@ -730,6 +744,8 @@ public class CallWrapper implements StringeeCall.StringeeCallListener {
             if (makeCallResult != null) {
                 makeCallResult.success(map);
                 makeCallResult = null;
+                engaged = false;
+                clientWrapper.onCallFinished();
             }
         });
     }
@@ -753,7 +769,7 @@ public class CallWrapper implements StringeeCall.StringeeCallListener {
             bodyMap.put("code", signalingState.getValue());
             bodyMap.put("description", description);
             map.put("body", bodyMap);
-            StringeeFlutterPlugin.eventSink.success(map);
+            clientWrapper.sendEvent(map);
         });
     }
 
@@ -773,7 +789,7 @@ public class CallWrapper implements StringeeCall.StringeeCallListener {
             bodyMap.put("callId", stringeeCall.getCallId());
             bodyMap.put("code", mediaState.getValue());
             map.put("body", bodyMap);
-            StringeeFlutterPlugin.eventSink.success(map);
+            clientWrapper.sendEvent(map);
 
             if (this.mediaState == MediaState.CONNECTED && hasRemoteStream && !remoteStreamShowed &&
                     stringeeCall.isVideoCall()) {
@@ -785,7 +801,7 @@ public class CallWrapper implements StringeeCall.StringeeCallListener {
                 Map<String, Object> bodyMap1 = new HashMap<>();
                 bodyMap1.put("callId", stringeeCall.getCallId());
                 map1.put("body", bodyMap1);
-                StringeeFlutterPlugin.eventSink.success(map1);
+                clientWrapper.sendEvent(map1);
             }
         });
     }
@@ -824,7 +840,7 @@ public class CallWrapper implements StringeeCall.StringeeCallListener {
 
                 }
                 localStreamShowed = true;
-                StringeeFlutterPlugin.eventSink.success(map);
+                clientWrapper.sendEvent(map);
             }
         });
     }
@@ -843,7 +859,7 @@ public class CallWrapper implements StringeeCall.StringeeCallListener {
                     Map<String, Object> bodyMap = new HashMap<>();
                     bodyMap.put("callId", stringeeCall.getCallId());
                     map.put("body", bodyMap);
-                    StringeeFlutterPlugin.eventSink.success(map);
+                    clientWrapper.sendEvent(map);
                 } else {
                     hasRemoteStream = true;
                 }
@@ -883,7 +899,7 @@ public class CallWrapper implements StringeeCall.StringeeCallListener {
                 bodyMap.put("callId", stringeeCall.getCallId());
                 bodyMap.put("info", Utils.convertJsonToMap(jsonObject));
                 map.put("body", bodyMap);
-                StringeeFlutterPlugin.eventSink.success(map);
+                clientWrapper.sendEvent(map);
             } catch (JSONException e) {
                 Utils.reportException(CallWrapper.class, e);
             }

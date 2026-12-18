@@ -44,12 +44,16 @@ import io.flutter.plugin.common.MethodChannel.Result;
 @SuppressWarnings("unchecked")
 public class StringeeFlutterPlugin implements MethodCallHandler, EventChannel.StreamHandler, FlutterPlugin, ActivityAware {
 
-    /** Event sink shared by native wrappers while a Dart listener is attached. */
-    public static EventSink eventSink;
     private static final String TAG = "StringeeSDK";
 
     /** Application context supplied by the Flutter engine. */
     public Context context;
+
+    /** Event sink of this engine while a Dart listener is attached. */
+    private EventSink eventSink;
+
+    /** Clients created by this engine, keyed by Dart UUID. */
+    private final Map<String, ClientWrapper> engineClients = new HashMap<>();
 
     @Override
     public void onAttachedToEngine(@NonNull FlutterPluginBinding binding) {
@@ -74,7 +78,24 @@ public class StringeeFlutterPlugin implements MethodCallHandler, EventChannel.St
 
     @Override
     public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
+        // The process can outlive the engine. A client left connected would keep receiving the
+        // user's calls next to the client of the next engine.
+        eventSink = null;
+        Map<String, ClientWrapper> clientMap = StringeeManager.getInstance().getClientMap();
+        for (Map.Entry<String, ClientWrapper> entry : engineClients.entrySet()) {
+            clientMap.remove(entry.getKey());
+            entry.getValue().release();
+        }
+        engineClients.clear();
+    }
 
+    /** Sends {@code event} to the Dart listener of this engine, if it still has one. */
+    void sendEvent(Map<String, Object> event) {
+        if (eventSink == null) {
+            Log.d(TAG, "sendEvent: no listener for " + event.get("event"));
+            return;
+        }
+        eventSink.success(event);
     }
 
     @Override
@@ -88,8 +109,9 @@ public class StringeeFlutterPlugin implements MethodCallHandler, EventChannel.St
         if (call.method.equals("setupClient")) {
             // ClientWrapper methods
             String baseAPIUrl = call.argument("baseAPIUrl");
-            ClientWrapper clientWrapper = new ClientWrapper(context, uuid, baseAPIUrl);
+            ClientWrapper clientWrapper = new ClientWrapper(context, uuid, baseAPIUrl, this);
             StringeeManager.getInstance().getClientMap().put(uuid, clientWrapper);
+            engineClients.put(uuid, clientWrapper);
             return;
         }
 
@@ -187,61 +209,61 @@ public class StringeeFlutterPlugin implements MethodCallHandler, EventChannel.St
                         from, to, isVideoCall, callCustomData, resolution, result).makeCall();
                 break;
             case "initAnswer":
-                if (Utils.isCallWrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCallWrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.callWrapper(callId).initAnswer(result);
                 }
                 break;
             case "answer":
-                if (Utils.isCallWrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCallWrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.callWrapper(callId).answer(result);
                 }
                 break;
             case "hangup":
-                if (Utils.isCallWrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCallWrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.callWrapper(callId).hangup(result);
                 }
                 break;
             case "reject":
-                if (Utils.isCallWrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCallWrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.callWrapper(callId).reject(result);
                 }
                 break;
             case "sendDtmf":
-                if (Utils.isCallWrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCallWrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.callWrapper(callId).sendDTMF(call.argument("dtmf"), result);
                 }
                 break;
             case "sendCallInfo":
-                if (Utils.isCallWrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCallWrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.callWrapper(callId).sendCallInfo(
                             call.argument("callInfo"), result);
                 }
                 break;
             case "getCallStats":
-                if (Utils.isCallWrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCallWrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.callWrapper(callId).getCallStats(result);
                 }
                 break;
             case "mute":
-                if (Utils.isCallWrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCallWrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.callWrapper(callId).mute(
                             Boolean.TRUE.equals(call.argument("mute")), result);
                 }
                 break;
             case "hold":
-                if (Utils.isCallWrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCallWrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.callWrapper(callId).hold(
                             Boolean.TRUE.equals(call.argument("hold")), result);
                 }
                 break;
             case "enableVideo":
-                if (Utils.isCallWrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCallWrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.callWrapper(callId).enableVideo(
                             Boolean.TRUE.equals(call.argument("enableVideo")), result);
                 }
                 break;
             case "switchCamera":
-                if (Utils.isCallWrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCallWrapperAvailable(clientWrapper, call.method, callId, result)) {
                     if (call.hasArgument("cameraId")) {
                         clientWrapper.callWrapper(callId).switchCamera(
                                 call.argument("cameraId"), result);
@@ -251,12 +273,12 @@ public class StringeeFlutterPlugin implements MethodCallHandler, EventChannel.St
                 }
                 break;
             case "resumeVideo":
-                if (Utils.isCallWrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCallWrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.callWrapper(callId).resumeVideo(result);
                 }
                 break;
             case "setMirror":
-                if (Utils.isCallWrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCallWrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.callWrapper(callId).setMirror(
                             Boolean.TRUE.equals(call.argument("isLocal")),
                             Boolean.TRUE.equals(call.argument("isMirror")), result
@@ -280,50 +302,50 @@ public class StringeeFlutterPlugin implements MethodCallHandler, EventChannel.St
                         from2, to2, isVideoCall2, call2CustomData, result).makeCall();
                 break;
             case "initAnswer2":
-                if (Utils.isCall2WrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCall2WrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.call2Wrapper(callId).initAnswer(result);
                 }
                 break;
             case "answer2":
-                if (Utils.isCall2WrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCall2WrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.call2Wrapper(callId).answer(result);
                 }
                 break;
             case "hangup2":
-                if (Utils.isCall2WrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCall2WrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.call2Wrapper(callId).hangup(result);
                 }
                 break;
             case "reject2":
-                if (Utils.isCall2WrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCall2WrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.call2Wrapper(callId).reject(result);
                 }
                 break;
             case "getCallStats2":
-                if (Utils.isCall2WrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCall2WrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.call2Wrapper(callId).getCallStats(result);
                 }
                 break;
             case "sendCallInfo2":
-                if (Utils.isCall2WrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCall2WrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.call2Wrapper(callId).sendCallInfo(
                             call.argument("callInfo"), result);
                 }
                 break;
             case "mute2":
-                if (Utils.isCall2WrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCall2WrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.call2Wrapper(callId).mute(
                             Boolean.TRUE.equals(call.argument("mute")), result);
                 }
                 break;
             case "enableVideo2":
-                if (Utils.isCall2WrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCall2WrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.call2Wrapper(callId).enableVideo(
                             Boolean.TRUE.equals(call.argument("enableVideo")), result);
                 }
                 break;
             case "switchCamera2":
-                if (Utils.isCall2WrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCall2WrapperAvailable(clientWrapper, call.method, callId, result)) {
                     if (call.hasArgument("cameraId")) {
                         clientWrapper.call2Wrapper(callId).switchCamera(
                                 call.argument("cameraId"), result);
@@ -333,12 +355,12 @@ public class StringeeFlutterPlugin implements MethodCallHandler, EventChannel.St
                 }
                 break;
             case "resumeVideo2":
-                if (Utils.isCall2WrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCall2WrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.call2Wrapper(callId).resumeVideo(result);
                 }
                 break;
             case "setMirror2":
-                if (Utils.isCall2WrapperAvailable(call.method, callId, result)) {
+                if (Utils.isCall2WrapperAvailable(clientWrapper, call.method, callId, result)) {
                     clientWrapper.call2Wrapper(callId).setMirror(
                             Boolean.TRUE.equals(call.argument("isLocal")),
                             Boolean.TRUE.equals(call.argument("isMirror")), result
@@ -866,12 +888,12 @@ public class StringeeFlutterPlugin implements MethodCallHandler, EventChannel.St
 
     @Override
     public void onListen(Object o, EventSink eventSink) {
-        StringeeFlutterPlugin.eventSink = eventSink;
+        this.eventSink = eventSink;
     }
 
     @Override
     public void onCancel(Object o) {
-
+        eventSink = null;
     }
 
     @Override

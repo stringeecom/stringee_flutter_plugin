@@ -11,6 +11,10 @@ tests, build tooling, and internal-only refactors are omitted.
 - `StringeeCall.hold(bool)` holds or resumes an answered voice call on Android
   (`hold`/`unHold`) and iOS (`hold:completionHandler:`).
 
+### Fixed
+
+- Improved call event handling and client cleanup on Android.
+
 ## 1.3.5
 
 ### Changed
