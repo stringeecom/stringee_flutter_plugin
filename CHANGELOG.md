@@ -10,6 +10,9 @@ tests, build tooling, and internal-only refactors are omitted.
 
 - `StringeeCall.hold(bool)` holds or resumes an answered voice call on Android
   (`hold`/`unHold`) and iOS (`hold:completionHandler:`).
+- iOS Swift Package Manager support. With Swift Package Manager the plugin uses
+  Stringee iOS SDK 2.2.x (iOS 15.0 or later); CocoaPods still resolves
+  Stringee 2.0.2.
 
 ### Fixed
 
