@@ -7,7 +7,10 @@ This repository is a Flutter plugin for Stringee voice, video, chat, and confere
 - `lib/stringee_plugin.dart` is the public Dart export.
 - `lib/src/` contains Dart wrappers for client, call, chat, audio, video view, and conference APIs.
 - `android/src/main/java/com/stringee/stringeeflutterplugin/` contains the Android native plugin bridge.
-- `ios/Classes/` contains the iOS native plugin bridge.
+- `ios/stringee_plugin/` contains the iOS native plugin bridge as a Swift package
+  (`Package.swift`, sources in `Sources/stringee_plugin/`, headers in
+  `include/stringee_plugin/`); `ios/stringee_plugin.podspec` builds the same sources
+  for CocoaPods.
 - `example/` is the runnable Flutter sample app; its tests live in `example/test/`.
 - Platform assets are under `example/android/app/src/main/res/` and `example/ios/Runner/Assets.xcassets/`.
 
